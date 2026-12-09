@@ -7,7 +7,9 @@ baseline in the PatchSage evaluation.
 - `patchguru/Config.py`
   - `LLM_MODEL`: `gpt-5-mini` → `openai/gpt-5.6-luna`, the same backbone as PatchSage.
   - New `LLM_BASE_URL` (OpenRouter), used by `patchguru/llms/OpenAI.py`.
-  - `BUG_TRIGGER_PROMPT`: `v2` → `v1`.
+  - `BUG_TRIGGER_PROMPT`: `v2` → `v1`. Bug fix, not a prompt change: `BugTriggerPromptV1` is the
+    only bug-trigger prompt in the repository, and `load_prompt_template()` in
+    `patchguru/analysis/BugTrigger.py` only handles `v1`, so `v2` made generalization crash.
   - `CACHE_DIR` can be overridden with `PATCHGURU_CACHE_DIR`, so each repetition gets its own cache.
 - `pyproject.toml`, `poetry.lock`: dependency updates.
 
