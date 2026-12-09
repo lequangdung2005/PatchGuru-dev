@@ -212,3 +212,4 @@ logs/*
 .cache/*
 .openai_token
 .github_token
+.claude

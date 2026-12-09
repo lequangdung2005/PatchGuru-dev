@@ -18,7 +18,7 @@ with open(".openai_token") as f:
         raise ValueError(OPENAI_KEY_EMPTY_MSG)
 
 os.environ["OPENAI_API_KEY"] = openai_key
-client = OpenAI()
+client = OpenAI(base_url=Config.LLM_BASE_URL)
 
 
 def query_llm(prompt, model=Config.LLM_MODEL, temperature=0.7, max_tokens=16384):

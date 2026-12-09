@@ -1,8 +1,10 @@
 # This file is developed based on the code from the [Testora](https://github.com/michaelpradel/Testora) project by Michael Pradel.
 from dataclasses import dataclass
 import json
+import os
 from os.path import exists
 from typing import List
+import docker
 from git import Repo
 import time
 from patchguru.utils.PythonLanguageServer import PythonLanguageServer
@@ -59,14 +61,31 @@ class ClonedRepoManager:
         with open(self.clone_state_file, "w") as f:
             json.dump(self.clone_id_to_state, f)
 
+    def _return_clone_to_host_user(self, clone_id: str):
+        # builds inside the container run as root and leave root-owned files in the
+        # mounted clone (e.g. meson's downloaded subprojects/); the git commands here
+        # run as the host user and cannot remove those, which breaks checkouts and
+        # leaves half-deleted build inputs behind
+        container_name = self.clone_id_to_state[clone_id]["container_name"]
+        try:
+            container = docker.from_env().containers.get(container_name)
+            exit_code, output = container.exec_run(
+                ["chown", "-R", f"{os.getuid()}:{os.getgid()}", f"/home/{self.repo_name}"])
+            if exit_code != 0:
+                print(f"Warning: chown in {container_name} failed: {output.decode('utf-8', 'replace')[-500:]}")
+        except docker.errors.DockerException as e:
+            print(f"Warning: could not chown clone in {container_name}: {e}")
+
     def _reset_and_clean_all_clones(self):
         for clone_id, _ in self.clone_id_to_state.items():
             print(clone_id)
+            self._return_clone_to_host_user(clone_id)
             cloned_repo_dir = f"{self.pool_dir}/{clone_id}/{self.repo_name}"
             cloned_repo = Repo(cloned_repo_dir)
             cloned_repo.git.rm('--cached', '-rf', '.')
             cloned_repo.git.reset('--hard')
-            cloned_repo.git.clean('-f', '-d')
+            # -f twice: also remove untracked nested git repos (stale submodule checkouts)
+            cloned_repo.git.clean('-f', '-f', '-d')
             origin = cloned_repo.remotes.origin
             origin.fetch()
 
@@ -87,12 +106,17 @@ class ClonedRepoManager:
             elif commit == "master":
                 self._safe_checkout(cloned_repo, "dev")
             else:
+                # deinit first: an initialized submodule's files are invisible to git clean,
+                # so a commit that tracks that path as a plain tree (e.g. scipy's
+                # subprojects/array_api_compat) could not be checked out over them
+                cloned_repo.git.submodule('deinit', '-f', '--all')
                 cloned_repo.git.rm('--cached', '-rf', '.')
                 cloned_repo.git.reset('--hard')
-                cloned_repo.git.clean('-f', '-d')
+                cloned_repo.git.clean('-f', '-f', '-d')
                 origin = cloned_repo.remotes.origin
                 origin.fetch()
                 cloned_repo.git.checkout(commit)
+                cloned_repo.git.submodule('update', '--init', '--recursive')
 
     def get_cloned_repo(self, commit) -> ClonedRepo:
         # reuse existing clone if possible
@@ -109,6 +133,7 @@ class ClonedRepoManager:
         clone_id = self._get_least_recently_used_clone_id()
         cloned_repo_dir = f"{self.pool_dir}/{clone_id}/{self.repo_name}"
         cloned_repo = Repo(cloned_repo_dir)
+        self._return_clone_to_host_user(clone_id)
         self._safe_checkout(cloned_repo, commit)
 
         # update clone state

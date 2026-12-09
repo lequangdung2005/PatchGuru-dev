@@ -1,7 +1,11 @@
 #!/bin/bash
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(dirname "$SCRIPT_DIR")"
+PARENT_DIR="$(dirname "$REPO_DIR")"
+
 echo "Creating directory for clones"
-cd ..
+cd "$PARENT_DIR"
 sudo mkdir clones
 sudo chown vscode:vscode clones/
 cd clones
@@ -18,9 +22,9 @@ echo "Creating first clone of marshmallow"
 git clone https://github.com/marshmallow-code/marshmallow.git
 cd marshmallow
 echo "Building dev container for marshmallow (first clone)"
-docker run -t -d --name marshmallow-dev1 -v ${PWD}:/home/marshmallow python:3.10
+docker run -t -d --name marshmallow-dev1 -v ${PWD}:/home/marshmallow python:3.12
 docker exec -w /home/marshmallow marshmallow-dev1 pip install -e '.[dev]'
-docker exec -w /home/marshmallow marshmallow-dev1 pip install coverage
+docker exec -w /home/marshmallow marshmallow-dev1 pip install coverage pytest packaging setuptools
 echo "Done with first clone"
 
 #####
@@ -31,9 +35,9 @@ cd clone2
 cp -r ../clone1/marshmallow .
 cd marshmallow
 echo "Building dev container for marshmallow (second clone)"
-docker run -t -d --name marshmallow-dev2 -v ${PWD}:/home/marshmallow python:3.10
+docker run -t -d --name marshmallow-dev2 -v ${PWD}:/home/marshmallow python:3.12
 docker exec -w /home/marshmallow marshmallow-dev2 pip install -e '.[dev]'
-docker exec -w /home/marshmallow marshmallow-dev2 pip install coverage
+docker exec -w /home/marshmallow marshmallow-dev2 pip install coverage pytest packaging setuptools
 echo "Done with second clone"
 
 echo "Creating third clone of marshmallow"
@@ -43,9 +47,9 @@ cd clone3
 cp -r ../clone1/marshmallow .
 cd marshmallow
 echo "Building dev container for marshmallow (third clone)"
-docker run -t -d --name marshmallow-dev3 -v ${PWD}:/home/marshmallow python:3.10
+docker run -t -d --name marshmallow-dev3 -v ${PWD}:/home/marshmallow python:3.12
 docker exec -w /home/marshmallow marshmallow-dev3 pip install -e '.[dev]'
-docker exec -w /home/marshmallow marshmallow-dev3 pip install coverage
+docker exec -w /home/marshmallow marshmallow-dev3 pip install coverage pytest packaging setuptools
 echo "Done with third clone"
 
-cd ../../../PatchGuru
+cd "$REPO_DIR"

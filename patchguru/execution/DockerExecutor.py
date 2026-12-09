@@ -70,7 +70,14 @@ class DockerExecutor:
         elif self.container.name.startswith("marshmallow"):
             command = (
                 f"bash -c 'cd /home/marshmallow/"
-                f" && pip install -e '.[dev]'"
+                f" && (pip install -e '.[dev]' || pip install -e .)"
+                f" && {command}'"
+            )
+
+        elif self.container.name.startswith("pandas"):
+            command = (
+                f"bash -c 'source /root/conda/etc/profile.d/conda.sh"
+                f" && eval \"$(mamba shell hook --shell bash)\" && mamba activate pandas-dev"
                 f" && {command}'"
             )
 

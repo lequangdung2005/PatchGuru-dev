@@ -11,14 +11,17 @@ import atexit
 _USAGE = []
 
 # Create event logs directory
-_initialized_time = time.strftime("%Y%m%d-%H%M%S")
-log_dir = os.path.join(Config.LOG_DIR, _initialized_time)
-while os.path.exists(log_dir):
-    time.sleep(1)
+# Timestamps have 1s resolution and several SpecInfer processes may start in the
+# same second (run.sh runs projects in parallel), so claim the directory
+# atomically: makedirs without exist_ok raises if another process won the race.
+while True:
     _initialized_time = time.strftime("%Y%m%d-%H%M%S")
     log_dir = os.path.join(Config.LOG_DIR, _initialized_time)
-
-os.makedirs(log_dir)
+    try:
+        os.makedirs(log_dir)
+        break
+    except FileExistsError:
+        time.sleep(1)
 
 text_log_file = os.path.join(log_dir, "events.log")
 json_log_file = os.path.join(log_dir, f"events.jsonl")

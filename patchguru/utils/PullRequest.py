@@ -1,5 +1,8 @@
 # This file is developed based on the code from the [Testora](https://github.com/michaelpradel/Testora) project by Michael Pradel.
 from unidiff import PatchSet
+import io
+import time
+import urllib.error
 import urllib.request
 from patchguru.utils.PythonCodeUtil import (
     equal_modulo_docstrings,
@@ -28,7 +31,7 @@ class PullRequest:
         self.pre_commit = self.parents[0].sha
 
         # Define cache path
-        cache_dir = ".cache/PullRequestData/{}".format(github_repo.full_name)
+        cache_dir = os.path.join(Config.CACHE_DIR, "PullRequestData", github_repo.full_name)
         os.makedirs(cache_dir, exist_ok=True)
         cache_file = os.path.join(cache_dir, f"pr_{self.number}_{self.post_commit}.pkl")
 
@@ -123,11 +126,58 @@ class PullRequest:
                 pickle.dump(cached_data, f)
             raise e
 
+    def _fetch_diff(self, request):
+        """Fetch a diff, retrying transient errors (429/5xx, network) with backoff.
+
+        The unauthenticated github.com ``.diff`` endpoint returns 503 under bursts
+        (e.g. several projects fetching in parallel), so retry rather than fail the PR.
+        """
+        attempts = 5
+        for attempt in range(1, attempts + 1):
+            try:
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    charset = response.headers.get_charsets()[0] or "utf-8"
+                    return response.read(), charset
+            except urllib.error.HTTPError as e:
+                transient = e.code == 429 or e.code >= 500
+                if not transient or attempt == attempts:
+                    raise
+                error = f"HTTP {e.code}"
+            except (urllib.error.URLError, TimeoutError) as e:
+                if attempt == attempts:
+                    raise
+                error = repr(e)
+            wait = 2 ** attempt
+            append_event(Event(
+                level="WARNING", pr_nb=self.number,
+                message=f"Fetching diff failed ({error}); retrying in {wait}s (attempt {attempt}/{attempts})."
+            ))
+            time.sleep(wait)
+
     def _pr_url_to_patch(self):
-        diff_url = self.github_pr.html_url + ".diff"
-        diff = urllib.request.urlopen(diff_url)
-        encoding = diff.headers.get_charsets()[0]
-        self.patch = PatchSet(diff, encoding=encoding)
+        data = None
+        # Preferred: authenticated GitHub API diff (higher rate limit, no web throttling).
+        try:
+            with open(".github_token", "r") as f:
+                token = f.read().strip()
+            api_request = urllib.request.Request(
+                self.github_pr.url,
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Accept": "application/vnd.github.v3.diff",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                },
+            )
+            data, encoding = self._fetch_diff(api_request)
+        except Exception as e:
+            # e.g. token missing, or diff too large for the API (406/422): use the original URL.
+            append_event(Event(
+                level="WARNING", pr_nb=self.number,
+                message=f"Authenticated API diff fetch failed ({e!r}); falling back to the public .diff URL."
+            ))
+        if data is None:
+            data, encoding = self._fetch_diff(urllib.request.Request(self.github_pr.html_url + ".diff"))
+        self.patch = PatchSet(io.BytesIO(data), encoding=encoding)
 
     def _compute_non_test_modified_files(self):
         module_name = self.cloned_repo_manager.module_name

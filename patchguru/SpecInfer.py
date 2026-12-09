@@ -908,9 +908,33 @@ def analyze(project: str, pr_nb: int, force: bool = False) -> None:
         ))
         return
 
-    pull_request_details, prev_fut_code, post_fut_code, prev_fut_names, post_fut_signatures, enclosing_class, code_changes, has_reference, summary_queries = prepare_information(pr, github_repo, pr_nb)
+    # Only PRs that modify exactly one existing function are supported (same
+    # criterion as experiments/PRCollector.py). Skip cleanly instead of crashing.
+    if len(pr.changed_functions) != 1 or pr.added_functions or pr.removed_functions:
+        reason = (
+            "multiple_changed_functions" if len(pr.changed_functions) > 1
+            else "added_or_removed_functions" if (pr.added_functions or pr.removed_functions)
+            else "no_changed_functions"
+        )
+        skip_info = {
+            "stage": "skipped",
+            "reason": reason,
+            "changed_functions": sorted(pr.changed_functions),
+            "added_functions": sorted(pr.added_functions),
+            "removed_functions": sorted(pr.removed_functions),
+        }
+        # Separate file: results.json is parsed by other scripts that expect a real analysis state.
+        with open(os.path.join(cache_dir, "skipped.json"), "w") as f:
+            json.dump(skip_info, f, indent=4)
+        append_event(Event(
+            level="INFO", pr_nb=pr_nb,
+            message=f"Skipping PR: only PRs that modify exactly one existing function are supported ({reason}: {skip_info['changed_functions']}).",
+            type="GeneralInfo",
+            info=skip_info,
+        ))
+        return
 
-    assert len(prev_fut_names.split(",")) == 1, "Currently only support PRs that modify one function."
+    pull_request_details, prev_fut_code, post_fut_code, prev_fut_names, post_fut_signatures, enclosing_class, code_changes, has_reference, summary_queries = prepare_information(pr, github_repo, pr_nb)
 
     fut_name = prev_fut_names.split(",")[0].split(".")[-1]
 

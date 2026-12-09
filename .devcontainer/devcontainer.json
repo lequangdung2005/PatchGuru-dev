@@ -3,11 +3,21 @@
 {
     "name": "PatchGuru",
     // Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
-    "image": "mcr.microsoft.com/devcontainers/python:1-3.11-bookworm",
+    // Same base image as patchguru4py, so this repo's existing .venv (python 3.13.14,
+    // executable /usr/local/bin/python3.13) stays usable instead of needing a rebuild.
+    "build": {
+        "dockerfile": "Dockerfile",
+        "options": [
+            "--network=host"
+        ]
+    },
+    "runArgs": [
+        "--net=host"
+    ],
     "features": {
         "ghcr.io/devcontainers-contrib/features/poetry:2": {},
         "ghcr.io/devcontainers/features/docker-in-docker:2": {
-            "moby": true,
+            "moby": false,
             "azureDnsAutoDetection": true,
             "installDockerBuildx": true,
             "installDockerComposeSwitch": true,
